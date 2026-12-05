@@ -36,4 +36,4 @@ dist/
 
 # Temporary files
 *.tmp
-*.bak/
+*.bak
