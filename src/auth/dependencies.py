@@ -1,6 +1,4 @@
 
-
-
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
@@ -29,9 +27,14 @@ async def get_current_user(
         tenant_id = payload.get("tenant_id")
 
         if not username or tenant_id is None:
-            raise HTTPException(status_code=401, detail="Invalid token")
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid token"
+            )
 
-    except JWTError:
+        tenant_id = int(tenant_id)
+
+    except (JWTError, ValueError, TypeError):
         raise HTTPException(
             status_code=401,
             detail="Invalid or expired token"
@@ -49,8 +52,11 @@ async def get_current_user(
             detail="User authentication failed"
         )
 
+    # Set tenant ID for the current database transaction.
     await db.execute(
-        text("SELECT set_config('app.tenant_id', :tenant_id, false)"),
+        text(
+            "SELECT set_config('app.tenant_id', :tenant_id, true)"
+        ),
         {"tenant_id": str(user.tenant_id)}
     )
 

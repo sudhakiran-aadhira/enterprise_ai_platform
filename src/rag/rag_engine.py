@@ -1,92 +1,118 @@
 
-from pathlib import Path
+
+import os
+import hashlib
+
+from pymongo import MongoClient
+from qdrant_client import QdrantClient
+from qdrant_client.models import (
+    Filter,
+    FieldCondition,
+    MatchValue
+)
 
 
-DOCUMENT_FOLDER = Path("data/documents")
+VECTOR_SIZE = 384
+COLLECTION_NAME = "company_documents"
 
 
 class RAGEngine:
 
     def __init__(self):
-        self.documents = []
 
-    def load_documents(self):
+        mongo_url = os.getenv(
+            "MONGODB_URL",
+            "mongodb://localhost:27017"
+        )
 
-        self.documents = []
+        qdrant_url = os.getenv(
+            "QDRANT_URL",
+            "http://localhost:6333"
+        )
 
-        for file_path in DOCUMENT_FOLDER.glob("*.txt"):
+        self.mongo_client = MongoClient(mongo_url)
 
-            content = file_path.read_text(encoding="utf-8")
+        self.mongo_collection = (
+            self.mongo_client["enterprise_ai"]["document_chunks"]
+        )
 
-            self.documents.append({
-                "source": file_path.name,
-                "content": content
-            })
+        self.qdrant = QdrantClient(url=qdrant_url)
 
-        return len(self.documents)
+    def create_embedding(self, text):
 
-    def search(self, question):
+        vector = [0.0] * VECTOR_SIZE
 
-        if not self.documents:
-            self.load_documents()
+        for word in text.lower().split():
 
-        question_words = set(question.lower().split())
+            digest = hashlib.sha256(
+                word.encode("utf-8")
+            ).digest()
+
+            index = int.from_bytes(
+                digest[:4],
+                byteorder="big"
+            ) % VECTOR_SIZE
+
+            vector[index] += 1.0
+
+        return vector
+
+    def search(self, question, tenant_id=1):
+
+        query_vector = self.create_embedding(question)
+
+        search_result = self.qdrant.query_points(
+            collection_name=COLLECTION_NAME,
+            query=query_vector,
+            query_filter=Filter(
+                must=[
+                    FieldCondition(
+                        key="tenant_id",
+                        match=MatchValue(value=tenant_id)
+                    )
+                ]
+            ),
+            limit=5,
+            with_payload=True
+        )
 
         results = []
 
-        for document in self.documents:
+        for point in search_result.points:
 
-            content = document["content"]
-            sentences = content.split("\n")
+            payload = point.payload or {}
 
-            for sentence in sentences:
+            document = self.mongo_collection.find_one({
+                "chunk_id": payload.get("chunk_id"),
+                "tenant_id": tenant_id
+            })
 
-                if not sentence.strip():
-                    continue
+            if document:
 
-                sentence_words = set(sentence.lower().split())
+                results.append({
+                    "source": document["source"],
+                    "content": document["content"],
+                    "score": point.score
+                })
 
-                score = len(question_words.intersection(sentence_words))
+        if not results:
 
-                if score > 0:
-                    results.append({
-                        "source": document["source"],
-                        "content": sentence.strip(),
-                        "score": score
-                    })
+            return {
+                "answer": "I don't know based on the available documents.",
+                "sources": []
+            }
 
         results.sort(
             key=lambda item: item["score"],
             reverse=True
         )
 
-        if not results:
-            return {
-                "answer": "I don't know based on the available documents.",
-                "sources": []
-            }
-
         return {
             "answer": results[0]["content"],
             "sources": list(set(
                 item["source"] for item in results
-            ))
+            )),
+            "score": results[0]["score"]
         }
 
-
-if __name__ == "__main__":
-
-    rag = RAGEngine()
-
-    count = rag.load_documents()
-
-    print("Documents loaded:", count)
-
-    print("\nQUESTION:")
-    question = "How many annual leave days are available?"
-
-    print(question)
-
-    print("\nANSWER:")
-    print(rag.search(question))
 
