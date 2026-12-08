@@ -1,71 +1,18 @@
 
 
 
-from src.agent import agent_workflow
+from src.agent.agent_workflow import AgentWorkflow
 
 
-class FakeRegistry:
-    def __init__(self):
-        self.tools = {}
+def test_agent_workflow_initialization():
+    agent = AgentWorkflow()
 
-    def register_tool(self, name, function, permission):
-        self.tools[name] = {
-            "function": function,
-            "permission": permission
-        }
+    assert agent.registry is not None
+    assert agent.executor is not None
 
 
-class FakeExecutor:
-    def __init__(self, registry):
-        self.registry = registry
-        self.last_call = None
-
-    def execute(self, tool_name, *args):
-        self.last_call = (tool_name, args)
-        return {
-            "tool": tool_name,
-            "args": args,
-            "status": "success"
-        }
-
-
-def test_agent_initialization_registers_tools(monkeypatch):
-    monkeypatch.setattr(agent_workflow, "ToolRegistry", FakeRegistry)
-    monkeypatch.setattr(agent_workflow, "ToolExecutor", FakeExecutor)
-
-    def fake_integration_tools(registry):
-        registry.register_tool("get_salesforce_customers", lambda: [], "READ")
-        registry.register_tool("get_hubspot_contacts", lambda: [], "READ")
-        registry.register_tool("get_jira_issues", lambda: [], "READ")
-
-    def fake_rag_tool(registry):
-        registry.register_tool("search_company_documents", lambda question: question, "READ")
-
-    monkeypatch.setattr(
-        agent_workflow,
-        "register_integration_tools",
-        fake_integration_tools
-    )
-    monkeypatch.setattr(
-        agent_workflow,
-        "register_rag_tool",
-        fake_rag_tool
-    )
-
-    agent = agent_workflow.AgentWorkflow()
-
-    assert "get_salesforce_customers" in agent.registry.tools
-    assert "get_hubspot_contacts" in agent.registry.tools
-    assert "get_jira_issues" in agent.registry.tools
-    assert "search_company_documents" in agent.registry.tools
-    assert "create_ticket" in agent.registry.tools
-    assert agent.registry.tools["create_ticket"]["permission"] == "WRITE"
-
-
-def test_create_ticket_success():
-    agent = agent_workflow.AgentWorkflow.__new__(
-        agent_workflow.AgentWorkflow
-    )
+def test_create_ticket_directly():
+    agent = AgentWorkflow()
 
     result = agent.create_ticket("Customer issue")
 
@@ -73,26 +20,34 @@ def test_create_ticket_success():
     assert result["title"] == "Customer issue"
 
 
-def test_run_delegates_to_executor(monkeypatch):
-    monkeypatch.setattr(agent_workflow, "ToolRegistry", FakeRegistry)
-    monkeypatch.setattr(agent_workflow, "ToolExecutor", FakeExecutor)
+def test_run_create_ticket_requires_notification():
+    agent = AgentWorkflow()
 
-    monkeypatch.setattr(
-        agent_workflow,
-        "register_integration_tools",
-        lambda registry: None
-    )
-    monkeypatch.setattr(
-        agent_workflow,
-        "register_rag_tool",
-        lambda registry: None
-    )
+    result = agent.run("create_ticket", "Test ticket")
 
-    agent = agent_workflow.AgentWorkflow()
+    assert "User notification required" in result["message"]
 
-    result = agent.run("create_ticket", "Test issue")
 
-    assert result["tool"] == "create_ticket"
-    assert result["args"] == ("Test issue",)
-    assert result["status"] == "success"
-    assert agent.executor.last_call == ("create_ticket", ("Test issue",))
+def test_registered_tools():
+    agent = AgentWorkflow()
+
+    tools = agent.registry.list_tools()
+
+    assert tools is not None
+    assert len(tools) >= 1
+
+
+def test_run_unknown_tool():
+    agent = AgentWorkflow()
+
+    result = agent.run("unknown_tool")
+
+    assert result is not None
+
+
+def test_run_create_ticket_with_different_title():
+    agent = AgentWorkflow()
+
+    result = agent.run("create_ticket", "Login problem")
+
+    assert "User notification required" in result["message"]

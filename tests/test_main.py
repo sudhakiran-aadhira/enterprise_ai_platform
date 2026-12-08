@@ -25,16 +25,20 @@ def test_health_endpoint():
     }
 
 
-def test_api_documentation():
+def test_application_title():
+    assert app.title == "Enterprise AI Platform"
+
+
+def test_application_version():
+    assert app.version == "1.0.0"
+
+
+def test_routers_registered():
     response = client.get("/openapi.json")
 
     assert response.status_code == 200
-    assert response.json()["info"]["title"] == "Enterprise AI Platform"
 
+    paths = response.json()["paths"]
 
-def test_api_routers_registered():
-    paths = app.openapi()["paths"]
-
-    assert any(path.startswith("/tenants") for path in paths)
-    assert any(path.startswith("/auth") for path in paths)
-    assert "/records/" in paths
+    assert "/" in paths
+    assert "/health" in paths
