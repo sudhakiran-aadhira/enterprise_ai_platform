@@ -32,5 +32,6 @@ black
 sqlalchemy[asyncio]
 aiosqlite
 asyncpg
+psycopg[binary]>=3.2
 
 	

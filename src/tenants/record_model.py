@@ -1,3 +1,4 @@
+
 from sqlalchemy import Column, Integer, String, ForeignKey
 from src.database.connection import Base
 
