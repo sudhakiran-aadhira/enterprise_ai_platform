@@ -1,4 +1,5 @@
-from pydantic import BaseModel
+
+from pydantic import BaseModel, ConfigDict
 
 
 class TenantCreate(BaseModel):
@@ -7,9 +8,8 @@ class TenantCreate(BaseModel):
 
 
 class TenantResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     tenant_name: str
     tenant_code: str
-
-    class Config:
-        from_attributes = True

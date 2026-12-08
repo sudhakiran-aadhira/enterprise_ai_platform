@@ -25,9 +25,9 @@ class ToolRegistry:
         return list(self.tools.keys())
 
     # Execute tool
-    def execute_tool(self, name, *args, **kwargs):
+    def execute_tool(self, tool_name, *args, **kwargs):
 
-        tool = self.get_tool(name)
+        tool = self.get_tool(tool_name)
 
         if tool is None:
             return {
@@ -80,4 +80,3 @@ if __name__ == "__main__":
 
     print("\nCREATE TICKET")
     print(registry.execute_tool("create_ticket"))
-
